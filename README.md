@@ -1,19 +1,19 @@
 # Acervo
 
-API REST em Node.js e TypeScript para empréstimos de uma biblioteca, com um catálogo web que consome essa API.
 A Node.js and TypeScript REST API for library loans, with a web catalog that calls it.
+API REST em Node.js e TypeScript para empréstimos de uma biblioteca, com um catálogo web que consome essa API.
 
-![Catálogo do Acervo em execução, com sessão de leitor e empréstimo ativo. Acervo catalog running, with a reader session and an active loan.](docs/screenshot.png)
+![Acervo catalog running, with a reader session and an active loan. Catálogo do Acervo em execução, com sessão de leitor e empréstimo ativo.](docs/screenshot.png)
 
-## Arquitetura / Architecture
+## Architecture / Arquitetura
 
 ```mermaid
 flowchart LR
-  web["Next.js<br/>catálogo / catalog"] -->|HTTP JSON| api["Express"]
-  api --> routes["Rotas / routes"]
+  web["Next.js<br/>catalog / catálogo"] -->|HTTP JSON| api["Express"]
+  api --> routes["routes / Rotas"]
   routes --> zod["Zod"]
   routes --> controllers["Controllers"]
-  controllers --> services["Services<br/>regras / rules"]
+  controllers --> services["Services<br/>rules / regras"]
   services --> repositories["Repositories"]
   repositories --> db[("SQLite<br/>Prisma")]
   api --> jwt["JWT"]
@@ -21,8 +21,8 @@ flowchart LR
   api --> docs["Swagger UI<br/>/docs"]
 ```
 
-O pedido entra pela rota, passa pela validação e pelo controller, e a regra fica no service. O repository só fala com o Prisma. Erros sobem até o middleware de erro. Cada resposta leva um `X-Request-Id`, e o log não inclui senha nem token.
 A request enters through the route, passes validation and the controller, and the rule lives in the service. The repository only talks to Prisma. Errors bubble to the error middleware. Every response carries an `X-Request-Id`, and logs omit passwords and tokens.
+O pedido entra pela rota, passa pela validação e pelo controller, e a regra fica no service. O repository só fala com o Prisma. Erros sobem até o middleware de erro. Cada resposta leva um `X-Request-Id`, e o log não inclui senha nem token.
 
 ---
 
