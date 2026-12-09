@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AcervoApi } from '../lib/api';
-import { sessionExpired } from '../lib/session';
+import { readSession, type Failed, type Loaded } from '../lib/session';
 import type { Book, Loan, PageMeta, Stats, User } from '../lib/types';
 
 const TOKEN_KEY = 'acervo_token';
@@ -66,6 +66,7 @@ export function Catalog() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
@@ -123,21 +124,26 @@ export function Catalog() {
       return;
     }
     let ignore = false;
-    Promise.all([AcervoApi.me(token), AcervoApi.loans(token)])
-      .then(([profile, list]) => {
-        if (ignore) return;
-        setUser(profile.user);
-        setLoans(list.data);
-      })
-      .catch((cause: unknown) => {
-        if (ignore) return;
-        if (sessionExpired(cause)) {
-          window.localStorage.removeItem(TOKEN_KEY);
-          setToken(null);
-          return;
-        }
-        setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar a sessão');
-      });
+    Promise.allSettled([AcervoApi.me(token), AcervoApi.loans(token)]).then(([profile, list]) => {
+      if (ignore) return;
+      const next = readSession(
+        profile.status === 'fulfilled'
+          ? ({ ok: true, value: profile.value } satisfies Loaded<{ user: User }>)
+          : ({ ok: false, error: profile.reason } satisfies Failed),
+        list.status === 'fulfilled'
+          ? ({ ok: true, value: list.value } satisfies Loaded<{ data: Loan[] }>)
+          : ({ ok: false, error: list.reason } satisfies Failed),
+      );
+      if (next.signOut) {
+        window.localStorage.removeItem(TOKEN_KEY);
+        setSessionNote(null);
+        setToken(null);
+        return;
+      }
+      if (next.user) setUser(next.user);
+      if (next.loans) setLoans(next.loans);
+      setSessionNote(next.error ?? null);
+    });
     return () => {
       ignore = true;
     };
@@ -172,6 +178,7 @@ export function Catalog() {
     setToken(null);
     setUser(null);
     setLoans([]);
+    setSessionNote(null);
   }
 
   async function borrow(bookId: string) {
@@ -284,9 +291,10 @@ export function Catalog() {
                   <div className="role">{roleLabel(user.role)}</div>
                 </div>
                 <h2 style={{ marginTop: 18 }}>Empréstimos</h2>
-                {loans.length === 0 ? (
+                {sessionNote ? <p className="banner">{sessionNote}</p> : null}
+                {loans.length === 0 && !sessionNote ? (
                   <p className="muted">Nenhum empréstimo ativo.</p>
-                ) : (
+                ) : loans.length === 0 ? null : (
                   <ul className="loan-list">
                     {loans.map((loan) => {
                       const forAnotherReader = user.role === 'librarian' && loan.user.id !== user.id;
@@ -388,6 +396,7 @@ export function Catalog() {
             ) : (
               <>
                 <h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2>
+                {sessionNote ? <p className="banner">{sessionNote}</p> : null}
                 <form className="stack" onSubmit={onAuth}>
                   {mode === 'register' ? (
                     <label>
