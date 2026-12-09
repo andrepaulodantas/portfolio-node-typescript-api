@@ -26,187 +26,6 @@ A request enters through the route, passes validation and the controller, and th
 
 ---
 
-## Português
-
-### O que é
-
-O Acervo controla o catálogo de uma biblioteca pequena e os empréstimos dos leitores. O cadastro público cria um leitor. O papel de bibliotecário vem do seed e pode incluir, alterar e remover títulos. Um empréstimo dura 14 dias, baixa um exemplar e devolve a cópia quando o livro volta. Não há dois empréstimos ativos do mesmo título para a mesma pessoa, e um título com empréstimo ativo não é apagado.
-
-A interface em Next.js lista o catálogo, busca, entra com JWT e devolve o livro. A especificação OpenAPI fica em `/docs`.
-
-### Stack
-
-Testado com Node.js 22.23.5 e npm 10.9.9. O `scripts/dev.sh` aceita Node.js 20 ou mais novo. As versões abaixo são as do `package-lock.json`.
-
-| Peça | Versão |
-| --- | --- |
-| TypeScript | 5.9 |
-| Express | 4.22 |
-| Zod | 3.25 |
-| Prisma + SQLite | 6.19 |
-| JWT (`jsonwebtoken`) | 9.0 |
-| bcryptjs | 2.4 |
-| Helmet, CORS | 8.3 / 2.8 |
-| Pino | 9.14 |
-| Swagger UI | 5.0 |
-| Vitest + Supertest | 3.2 / 7.1 |
-| ESLint | 9.39 |
-| Next.js + React | 15.5 / 19.2 |
-
-### Pré-requisitos
-
-- Git
-- Node.js 22.x (validado em 22.23.5; 20 ou superior também serve)
-- npm 10.x (validado em 10.9.9)
-- Um shell Bash para o `scripts/dev.sh` (Linux, macOS ou WSL)
-- Docker 24 ou superior, só se for usar a imagem da API
-
-### Executar localmente
-
-```bash
-git clone https://github.com/andrepaulodantas/portfolio-node-typescript-api.git
-cd portfolio-node-typescript-api
-cp .env.example api/.env
-printf 'NEXT_PUBLIC_API_URL=http://localhost:3001\n' > web/.env.local
-npm ci
-npm run prisma:generate -w api
-npm run db:setup -w api
-```
-
-`db:setup` aplica as migrations e carrega o catálogo de demonstração. O arquivo SQLite fica em `api/prisma/dev.db` e não entra no Git.
-
-Em dois terminais:
-
-```bash
-npm run dev -w api
-npm run dev -w web
-```
-
-- API: http://localhost:3001
-- Saúde: http://localhost:3001/api/health
-- Swagger: http://localhost:3001/docs
-- Catálogo: http://localhost:3000
-
-O atalho abaixo cria os arquivos de ambiente se faltarem, instala, gera o client, migra, semeia e sobe os dois processos:
-
-```bash
-./scripts/dev.sh
-```
-
-### Testes
-
-Os testes sobem um SQLite próprio (`api/prisma/test.db`), aplicam as migrations e falam com a API via Supertest. Não precisam do servidor de desenvolvimento.
-
-```bash
-npm test
-npm run lint
-npm run build
-```
-
-O workflow `.github/workflows/ci.yml` executa esses três comandos no Node.js 22 a cada push em `main` e em cada pull request.
-
-### Contas de demonstração
-
-Senhas só do banco local criado pelo seed. Troque `JWT_SECRET` antes de expor a API.
-
-| Papel | E-mail | Senha |
-| --- | --- | --- |
-| Leitor | andre.araujo@acervo.local | leitor123 |
-| Bibliotecária | helena.martins@acervo.local | biblioteca123 |
-
-O leitor já começa com um empréstimo de *Designing Machine Learning Systems*.
-
-### Variáveis de ambiente
-
-O exemplo versionado é `.env.example`. A API lê `api/.env`. Nada disso é segredo de produção: a chave do exemplo é um marcador e precisa ser trocada fora da sua máquina.
-
-| Variável | Exemplo | Função |
-| --- | --- | --- |
-| `DATABASE_URL` | `file:./dev.db` | SQLite. Caminho relativo a `api/prisma` |
-| `JWT_SECRET` | 16+ caracteres | Assina o token |
-| `JWT_EXPIRES_IN` | `8h` | Validade do token |
-| `PORT` | `3001` | Porta da API |
-| `CORS_ORIGIN` | `http://localhost:3000` | Origens permitidas, separadas por vírgula |
-| `LOG_LEVEL` | `info` | Nível do Pino |
-| `BCRYPT_ROUNDS` | `10` | Custo do hash |
-| `SEED_ON_START` | `false` | Se `true`, semeia ao subir o processo |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | Base usada pelo browser. Fica em `web/.env.local` |
-
-### Endpoints
-
-| Método | Caminho | Auth | Descrição |
-| --- | --- | --- | --- |
-| GET | `/` | pública | Atalhos para docs e saúde |
-| GET | `/docs` | pública | Swagger UI |
-| GET | `/openapi.json` | pública | Documento OpenAPI 3 |
-| GET | `/api/health` | pública | API e banco |
-| GET | `/api/stats` | pública | Títulos, exemplares e empréstimos ativos |
-| POST | `/api/auth/register` | pública | Cria um leitor e devolve o JWT |
-| POST | `/api/auth/login` | pública | Devolve o JWT |
-| GET | `/api/auth/me` | JWT | Perfil do token |
-| GET | `/api/books` | pública | Busca e paginação (`q`, `page`, `pageSize`) |
-| GET | `/api/books/:id` | pública | Detalhe |
-| POST | `/api/books` | bibliotecário | Cadastra um título |
-| PATCH | `/api/books/:id` | bibliotecário | Atualiza um título |
-| DELETE | `/api/books/:id` | bibliotecário | Remove se não houver empréstimo ativo |
-| GET | `/api/loans` | JWT | Os do leitor, ou todos se for bibliotecário |
-| POST | `/api/loans` | JWT | Empresta `{ "bookId" }` por 14 dias |
-| POST | `/api/loans/:id/return` | JWT | Devolve. O leitor só devolve o próprio |
-
-Erros seguem `{ "error": { "code", "message", "details" } }`. Códigos usados: `VALIDATION_ERROR`, `INVALID_JSON`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `EMAIL_IN_USE`, `ISBN_IN_USE`, `ALREADY_BORROWED`, `UNAVAILABLE`, `ALREADY_RETURNED`, `COPIES_IN_USE`, `CONFLICT`, `INTERNAL_ERROR`.
-
-### Estrutura
-
-```text
-.
-├── api
-│   ├── prisma
-│   │   ├── migrations
-│   │   ├── schema.prisma
-│   │   └── seed.ts
-│   ├── src
-│   │   ├── config          # ambiente validado com Zod
-│   │   ├── controllers
-│   │   ├── docs            # OpenAPI
-│   │   ├── lib             # Prisma, JWT, senha, log, erros
-│   │   ├── middlewares     # auth, validação, log, erro, 404
-│   │   ├── repositories
-│   │   ├── routes
-│   │   ├── schemas
-│   │   ├── seed
-│   │   ├── services
-│   │   ├── types
-│   │   ├── app.ts
-│   │   └── server.ts
-│   └── tests
-├── web
-│   ├── app
-│   ├── components
-│   └── lib
-├── scripts/dev.sh
-├── .github/workflows/ci.yml
-├── Dockerfile
-├── .env.example
-└── LICENSE
-```
-
-### Docker
-
-A imagem sobe só a API. Ela aplica as migrations, semeia o catálogo e escuta a porta 3001. O SQLite fica dentro do container. A chave JWT da imagem é a do exemplo: sirva isso como demonstração, não como ambiente exposto.
-
-```bash
-docker build -t acervo-api .
-docker run --rm -p 3001:3001 acervo-api
-```
-
-Para trocar a chave: `docker run --rm -p 3001:3001 -e JWT_SECRET=outra-chave-com-32-caracteres acervo-api`.
-
-### Licença
-
-MIT. Copyright (c) 2026 André Paulo Dantas de Araújo.
-
----
-
 ## English
 
 ### What it is
@@ -383,5 +202,186 @@ docker run --rm -p 3001:3001 acervo-api
 To replace the key: `docker run --rm -p 3001:3001 -e JWT_SECRET=another-key-with-32-characters acervo-api`.
 
 ### License
+
+MIT. Copyright (c) 2026 André Paulo Dantas de Araújo.
+
+---
+
+## Português
+
+### O que é
+
+O Acervo controla o catálogo de uma biblioteca pequena e os empréstimos dos leitores. O cadastro público cria um leitor. O papel de bibliotecário vem do seed e pode incluir, alterar e remover títulos. Um empréstimo dura 14 dias, baixa um exemplar e devolve a cópia quando o livro volta. Não há dois empréstimos ativos do mesmo título para a mesma pessoa, e um título com empréstimo ativo não é apagado.
+
+A interface em Next.js lista o catálogo, busca, entra com JWT e devolve o livro. A especificação OpenAPI fica em `/docs`.
+
+### Stack
+
+Testado com Node.js 22.23.5 e npm 10.9.9. O `scripts/dev.sh` aceita Node.js 20 ou mais novo. As versões abaixo são as do `package-lock.json`.
+
+| Peça | Versão |
+| --- | --- |
+| TypeScript | 5.9 |
+| Express | 4.22 |
+| Zod | 3.25 |
+| Prisma + SQLite | 6.19 |
+| JWT (`jsonwebtoken`) | 9.0 |
+| bcryptjs | 2.4 |
+| Helmet, CORS | 8.3 / 2.8 |
+| Pino | 9.14 |
+| Swagger UI | 5.0 |
+| Vitest + Supertest | 3.2 / 7.1 |
+| ESLint | 9.39 |
+| Next.js + React | 15.5 / 19.2 |
+
+### Pré-requisitos
+
+- Git
+- Node.js 22.x (validado em 22.23.5; 20 ou superior também serve)
+- npm 10.x (validado em 10.9.9)
+- Um shell Bash para o `scripts/dev.sh` (Linux, macOS ou WSL)
+- Docker 24 ou superior, só se for usar a imagem da API
+
+### Executar localmente
+
+```bash
+git clone https://github.com/andrepaulodantas/portfolio-node-typescript-api.git
+cd portfolio-node-typescript-api
+cp .env.example api/.env
+printf 'NEXT_PUBLIC_API_URL=http://localhost:3001\n' > web/.env.local
+npm ci
+npm run prisma:generate -w api
+npm run db:setup -w api
+```
+
+`db:setup` aplica as migrations e carrega o catálogo de demonstração. O arquivo SQLite fica em `api/prisma/dev.db` e não entra no Git.
+
+Em dois terminais:
+
+```bash
+npm run dev -w api
+npm run dev -w web
+```
+
+- API: http://localhost:3001
+- Saúde: http://localhost:3001/api/health
+- Swagger: http://localhost:3001/docs
+- Catálogo: http://localhost:3000
+
+O atalho abaixo cria os arquivos de ambiente se faltarem, instala, gera o client, migra, semeia e sobe os dois processos:
+
+```bash
+./scripts/dev.sh
+```
+
+### Testes
+
+Os testes sobem um SQLite próprio (`api/prisma/test.db`), aplicam as migrations e falam com a API via Supertest. Não precisam do servidor de desenvolvimento.
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+O workflow `.github/workflows/ci.yml` executa esses três comandos no Node.js 22 a cada push em `main` e em cada pull request.
+
+### Contas de demonstração
+
+Senhas só do banco local criado pelo seed. Troque `JWT_SECRET` antes de expor a API.
+
+| Papel | E-mail | Senha |
+| --- | --- | --- |
+| Leitor | andre.araujo@acervo.local | leitor123 |
+| Bibliotecária | helena.martins@acervo.local | biblioteca123 |
+
+O leitor já começa com um empréstimo de *Designing Machine Learning Systems*.
+
+### Variáveis de ambiente
+
+O exemplo versionado é `.env.example`. A API lê `api/.env`. Nada disso é segredo de produção: a chave do exemplo é um marcador e precisa ser trocada fora da sua máquina.
+
+| Variável | Exemplo | Função |
+| --- | --- | --- |
+| `DATABASE_URL` | `file:./dev.db` | SQLite. Caminho relativo a `api/prisma` |
+| `JWT_SECRET` | 16+ caracteres | Assina o token |
+| `JWT_EXPIRES_IN` | `8h` | Validade do token |
+| `PORT` | `3001` | Porta da API |
+| `CORS_ORIGIN` | `http://localhost:3000` | Origens permitidas, separadas por vírgula |
+| `LOG_LEVEL` | `info` | Nível do Pino |
+| `BCRYPT_ROUNDS` | `10` | Custo do hash |
+| `SEED_ON_START` | `false` | Se `true`, semeia ao subir o processo |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | Base usada pelo browser. Fica em `web/.env.local` |
+
+### Endpoints
+
+| Método | Caminho | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET | `/` | pública | Atalhos para docs e saúde |
+| GET | `/docs` | pública | Swagger UI |
+| GET | `/openapi.json` | pública | Documento OpenAPI 3 |
+| GET | `/api/health` | pública | API e banco |
+| GET | `/api/stats` | pública | Títulos, exemplares e empréstimos ativos |
+| POST | `/api/auth/register` | pública | Cria um leitor e devolve o JWT |
+| POST | `/api/auth/login` | pública | Devolve o JWT |
+| GET | `/api/auth/me` | JWT | Perfil do token |
+| GET | `/api/books` | pública | Busca e paginação (`q`, `page`, `pageSize`) |
+| GET | `/api/books/:id` | pública | Detalhe |
+| POST | `/api/books` | bibliotecário | Cadastra um título |
+| PATCH | `/api/books/:id` | bibliotecário | Atualiza um título |
+| DELETE | `/api/books/:id` | bibliotecário | Remove se não houver empréstimo ativo |
+| GET | `/api/loans` | JWT | Os do leitor, ou todos se for bibliotecário |
+| POST | `/api/loans` | JWT | Empresta `{ "bookId" }` por 14 dias |
+| POST | `/api/loans/:id/return` | JWT | Devolve. O leitor só devolve o próprio |
+
+Erros seguem `{ "error": { "code", "message", "details" } }`. Códigos usados: `VALIDATION_ERROR`, `INVALID_JSON`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `EMAIL_IN_USE`, `ISBN_IN_USE`, `ALREADY_BORROWED`, `UNAVAILABLE`, `ALREADY_RETURNED`, `COPIES_IN_USE`, `CONFLICT`, `INTERNAL_ERROR`.
+
+### Estrutura
+
+```text
+.
+├── api
+│   ├── prisma
+│   │   ├── migrations
+│   │   ├── schema.prisma
+│   │   └── seed.ts
+│   ├── src
+│   │   ├── config          # ambiente validado com Zod
+│   │   ├── controllers
+│   │   ├── docs            # OpenAPI
+│   │   ├── lib             # Prisma, JWT, senha, log, erros
+│   │   ├── middlewares     # auth, validação, log, erro, 404
+│   │   ├── repositories
+│   │   ├── routes
+│   │   ├── schemas
+│   │   ├── seed
+│   │   ├── services
+│   │   ├── types
+│   │   ├── app.ts
+│   │   └── server.ts
+│   └── tests
+├── web
+│   ├── app
+│   ├── components
+│   └── lib
+├── scripts/dev.sh
+├── .github/workflows/ci.yml
+├── Dockerfile
+├── .env.example
+└── LICENSE
+```
+
+### Docker
+
+A imagem sobe só a API. Ela aplica as migrations, semeia o catálogo e escuta a porta 3001. O SQLite fica dentro do container. A chave JWT da imagem é a do exemplo: sirva isso como demonstração, não como ambiente exposto.
+
+```bash
+docker build -t acervo-api .
+docker run --rm -p 3001:3001 acervo-api
+```
+
+Para trocar a chave: `docker run --rm -p 3001:3001 -e JWT_SECRET=outra-chave-com-32-caracteres acervo-api`.
+
+### Licença
 
 MIT. Copyright (c) 2026 André Paulo Dantas de Araújo.
