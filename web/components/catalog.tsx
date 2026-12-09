@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AcervoApi } from '../lib/api';
+import { readSession, type Failed, type Loaded } from '../lib/session';
 import type { Book, Loan, PageMeta, Stats, User } from '../lib/types';
 
 const TOKEN_KEY = 'acervo_token';
@@ -65,6 +66,7 @@ export function Catalog() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
@@ -122,23 +124,35 @@ export function Catalog() {
       return;
     }
     let ignore = false;
-    Promise.all([AcervoApi.me(token), AcervoApi.loans(token)])
-      .then(([profile, list]) => {
-        if (ignore) return;
-        setUser(profile.user);
-        setLoans(list.data);
-      })
-      .catch(() => {
-        if (ignore) return;
+    Promise.allSettled([AcervoApi.me(token), AcervoApi.loans(token)]).then(([profile, list]) => {
+      if (ignore) return;
+      const next = readSession(
+        profile.status === 'fulfilled'
+          ? ({ ok: true, value: profile.value } satisfies Loaded<{ user: User }>)
+          : ({ ok: false, error: profile.reason } satisfies Failed),
+        list.status === 'fulfilled'
+          ? ({ ok: true, value: list.value } satisfies Loaded<{ data: Loan[] }>)
+          : ({ ok: false, error: list.reason } satisfies Failed),
+      );
+      if (next.signOut) {
         window.localStorage.removeItem(TOKEN_KEY);
+        setSessionNote(null);
         setToken(null);
-      });
+        return;
+      }
+      if (next.user) setUser(next.user);
+      if (next.loans) setLoans(next.loans);
+      setSessionNote(next.error ?? null);
+    });
     return () => {
       ignore = true;
     };
   }, [token, refreshKey]);
 
-  const loanByBook = useMemo(() => new Map(loans.map((loan) => [loan.book.id, loan])), [loans]);
+  const loanByBook = useMemo(() => {
+    const own = loans.filter((loan) => user && loan.user.id === user.id);
+    return new Map(own.map((loan) => [loan.book.id, loan]));
+  }, [loans, user]);
 
   async function onAuth(event: FormEvent) {
     event.preventDefault();
@@ -164,6 +178,7 @@ export function Catalog() {
     setToken(null);
     setUser(null);
     setLoans([]);
+    setSessionNote(null);
   }
 
   async function borrow(bookId: string) {
@@ -183,12 +198,12 @@ export function Catalog() {
     }
   }
 
-  async function returnLoan(loanId: string) {
+  async function returnLoan(loanId: string, asLibrarian = false) {
     if (!token) return;
     setBusyId(loanId);
     setError(null);
     try {
-      await AcervoApi.returnLoan(token, loanId);
+      await AcervoApi.returnLoan(token, loanId, asLibrarian);
       setRefreshKey((value) => value + 1);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível devolver');
@@ -276,13 +291,21 @@ export function Catalog() {
                   <div className="role">{roleLabel(user.role)}</div>
                 </div>
                 <h2 style={{ marginTop: 18 }}>Empréstimos</h2>
-                {loans.length === 0 ? (
+                {sessionNote ? <p className="banner">{sessionNote}</p> : null}
+                {loans.length === 0 && !sessionNote ? (
                   <p className="muted">Nenhum empréstimo ativo.</p>
-                ) : (
+                ) : loans.length === 0 ? null : (
                   <ul className="loan-list">
-                    {loans.map((loan) => (
+                    {loans.map((loan) => {
+                      const forAnotherReader = user.role === 'librarian' && loan.user.id !== user.id;
+                      return (
                       <li key={loan.id}>
                         <strong>{loan.book.title}</strong>
+                        {forAnotherReader ? (
+                          <span className="muted">
+                            {loan.user.name} · {loan.user.email}
+                          </span>
+                        ) : null}
                         <span className={loan.isOverdue ? 'overdue' : 'muted'}>
                           {loan.isOverdue ? 'Atrasado · ' : 'Devolver até '}
                           {formatDate(loan.dueAt)}
@@ -291,12 +314,13 @@ export function Catalog() {
                           className="btn slim secondary"
                           type="button"
                           disabled={busyId === loan.id}
-                          onClick={() => returnLoan(loan.id)}
+                          onClick={() => returnLoan(loan.id, forAnotherReader)}
                         >
                           Devolver
                         </button>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
                 {user.role === 'librarian' ? (
@@ -372,6 +396,7 @@ export function Catalog() {
             ) : (
               <>
                 <h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2>
+                {sessionNote ? <p className="banner">{sessionNote}</p> : null}
                 <form className="stack" onSubmit={onAuth}>
                   {mode === 'register' ? (
                     <label>

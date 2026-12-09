@@ -106,6 +106,40 @@ describe('loans', () => {
     expect(loans.body.data[0].isOverdue).toBe(true);
   });
 
+  it('returns another reader loan only when a librarian asks explicitly', async () => {
+    const librarian = await createLibrarian();
+    const member = await registerMember();
+    const other = await registerMember({
+      name: 'Outro Leitor',
+      email: 'outro@example.com',
+    });
+    const book = await createBook(librarian.body.token as string, 2);
+    const borrowed = await request(app)
+      .post('/api/loans')
+      .set('Authorization', `Bearer ${member.body.token}`)
+      .send({ bookId: book.id });
+    expect(borrowed.status).toBe(201);
+
+    const silentLibrarian = await request(app)
+      .post(`/api/loans/${borrowed.body.id}/return`)
+      .set('Authorization', `Bearer ${librarian.body.token}`);
+    expect(silentLibrarian.status).toBe(403);
+
+    const flaggedMember = await request(app)
+      .post(`/api/loans/${borrowed.body.id}/return`)
+      .set('Authorization', `Bearer ${other.body.token}`)
+      .send({ asLibrarian: true });
+    expect(flaggedMember.status).toBe(403);
+
+    const explicit = await request(app)
+      .post(`/api/loans/${borrowed.body.id}/return`)
+      .set('Authorization', `Bearer ${librarian.body.token}`)
+      .send({ asLibrarian: true });
+    expect(explicit.status).toBe(200);
+    expect(explicit.body.status).toBe('returned');
+    expect(explicit.body.user.email).toBe('leitor@example.com');
+  });
+
   it('requires a token', async () => {
     const response = await request(app).get('/api/loans');
     expect(response.status).toBe(401);

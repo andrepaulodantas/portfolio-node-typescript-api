@@ -94,12 +94,10 @@ export class BookService {
   }
 
   async remove(id: string) {
-    const book = await this.books.findById(id);
-    if (!book) throw new AppError(404, 'NOT_FOUND', 'Livro não encontrado');
-    const onLoan = await this.books.countActiveLoans(id);
-    if (onLoan > 0) {
+    const result = await this.books.deleteReleased(id);
+    if (result === 'missing') throw new AppError(404, 'NOT_FOUND', 'Livro não encontrado');
+    if (result === 'active') {
       throw new AppError(409, 'COPIES_IN_USE', 'Este livro possui empréstimos ativos');
     }
-    await this.books.delete(id);
   }
 }

@@ -22,7 +22,10 @@ export class LoanController {
 
   returnLoan = asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AppError(401, 'UNAUTHORIZED', 'Token ausente');
-    const { params } = readValidated<{ params: { id: string } }>(req);
-    res.json(await this.loans.returnLoan(req.user, params.id));
+    const { params, body } = readValidated<{
+      params: { id: string };
+      body: { asLibrarian?: boolean };
+    }>(req);
+    res.json(await this.loans.returnLoan(req.user, params.id, body.asLibrarian === true));
   });
 }
