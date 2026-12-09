@@ -13,6 +13,18 @@ export const loanIdSchema = z.object({
   }),
 });
 
+export const returnLoanSchema = z.object({
+  params: z.object({
+    id: z.string().trim().min(1),
+  }),
+  body: z
+    .object({
+      asLibrarian: z.boolean().optional(),
+    })
+    .optional()
+    .default({}),
+});
+
 export const listLoansSchema = z.object({
   query: z.object({
     status: z.preprocess((value) => {

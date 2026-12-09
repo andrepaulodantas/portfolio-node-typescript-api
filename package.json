@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "bash scripts/dev.sh",
     "lint": "npm run lint --workspaces --if-present",
-    "test": "npm run test -w api",
+    "test": "npm run test -w api && npm run test -w web",
     "build": "npm run prisma:generate -w api && npm run build --workspaces --if-present",
     "start:api": "npm run start -w api",
     "db:setup": "npm run db:setup -w api"

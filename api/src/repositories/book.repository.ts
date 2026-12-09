@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 
 export interface BookListParams {
   q?: string;
@@ -11,14 +11,16 @@ export class BookRepository {
 
   private where(q?: string): Prisma.BookWhereInput {
     if (!q) return {};
-    return {
-      OR: [
-        { title: { contains: q } },
-        { author: { contains: q } },
-        { isbn: { contains: q } },
-        { category: { contains: q } },
-      ],
-    };
+    const isbnQuery = q.replace(/[-\s]/g, '').toUpperCase();
+    const matches: Prisma.BookWhereInput[] = [
+      { title: { contains: q } },
+      { author: { contains: q } },
+      { category: { contains: q } },
+    ];
+    if (isbnQuery.length > 0) {
+      matches.push({ isbn: { contains: isbnQuery } });
+    }
+    return { OR: matches };
   }
 
   async search(params: BookListParams) {
@@ -53,6 +55,25 @@ export class BookRepository {
 
   delete(id: string) {
     return this.db.book.delete({ where: { id } });
+  }
+
+  async deleteReleased(id: string): Promise<'missing' | 'active' | 'deleted'> {
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const book = await tx.book.findUnique({ where: { id } });
+        if (!book) return 'missing';
+        const active = await tx.loan.count({ where: { bookId: id, status: 'active' } });
+        if (active > 0) return 'active';
+        await tx.loan.deleteMany({ where: { bookId: id } });
+        await tx.book.delete({ where: { id } });
+        return 'deleted';
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        return 'active';
+      }
+      throw error;
+    }
   }
 
   countActiveLoans(bookId: string) {

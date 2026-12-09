@@ -55,8 +55,15 @@ export const AcervoApi = {
   loans: (token: string) => api<LoanList>('/api/loans?status=active&pageSize=20', {}, token),
   borrow: (token: string, bookId: string) =>
     api<Loan>('/api/loans', { method: 'POST', body: JSON.stringify({ bookId }) }, token),
-  returnLoan: (token: string, loanId: string) =>
-    api<Loan>(`/api/loans/${loanId}/return`, { method: 'POST' }, token),
+  returnLoan: (token: string, loanId: string, asLibrarian = false) =>
+    api<Loan>(
+      `/api/loans/${loanId}/return`,
+      {
+        method: 'POST',
+        body: JSON.stringify(asLibrarian ? { asLibrarian: true } : {}),
+      },
+      token,
+    ),
   createBook: (
     token: string,
     book: {

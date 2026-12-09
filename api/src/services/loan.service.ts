@@ -86,11 +86,13 @@ export class LoanService {
     return presentLoan(loan);
   }
 
-  async returnLoan(actor: AuthUser, loanId: string) {
+  async returnLoan(actor: AuthUser, loanId: string, asLibrarian = false) {
     const loan = await this.loans.transaction(async (tx) => {
       const current = await tx.loan.findUnique({ where: { id: loanId } });
       if (!current) throw new AppError(404, 'NOT_FOUND', 'Empréstimo não encontrado');
-      if (actor.role !== 'librarian' && current.userId !== actor.id) {
+      const ownsLoan = current.userId === actor.id;
+      const explicitLibrarianReturn = actor.role === 'librarian' && asLibrarian;
+      if (!ownsLoan && !explicitLibrarianReturn) {
         throw new AppError(403, 'FORBIDDEN', 'Você não pode devolver este empréstimo');
       }
       if (current.status !== 'active') {

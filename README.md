@@ -30,7 +30,7 @@ A request enters through the route, passes validation and the controller, and th
 
 ### What it is
 
-Acervo tracks the catalog of a small library and the loans its readers take out. Public registration creates a reader. The librarian role comes from the seed and can add, update, and remove titles. A loan lasts 14 days, takes one copy off the shelf, and puts it back when the book is returned. The same reader cannot hold two active loans of one title, and a title with an active loan cannot be deleted.
+Acervo tracks the catalog of a small library and the loans its readers take out. Public registration creates a reader. The librarian role comes from the seed and can add, update, and remove titles. A loan lasts 14 days, takes one copy off the shelf, and puts it back when the book is returned. The same reader cannot hold two active loans of one title. A title with an active loan cannot be deleted (409). If every loan was returned, deleting the title also deletes that history: there is no soft delete. ISBN search ignores hyphens and spaces. Only the borrower can return their own loan; a librarian returns someone else's by sending `{ "asLibrarian": true }`.
 
 The Next.js page lists the catalog, searches it, signs in with a JWT, and returns books. The OpenAPI document is served at `/docs`.
 
@@ -148,10 +148,10 @@ The committed template is `.env.example`. The API reads `api/.env`. None of thes
 | GET | `/api/books/:id` | public | One title |
 | POST | `/api/books` | librarian | Creates a title |
 | PATCH | `/api/books/:id` | librarian | Updates a title |
-| DELETE | `/api/books/:id` | librarian | Deletes a title with no active loan |
+| DELETE | `/api/books/:id` | librarian | 409 while a loan is active. Otherwise deletes the title and its returned-loan history |
 | GET | `/api/loans` | JWT | The reader's loans, or every loan for a librarian |
 | POST | `/api/loans` | JWT | Borrows `{ "bookId" }` for 14 days |
-| POST | `/api/loans/:id/return` | JWT | Returns a loan. A reader can only return their own |
+| POST | `/api/loans/:id/return` | JWT | Returns the caller's own loan. A librarian passes `{ "asLibrarian": true }` to return someone else's |
 
 Errors use `{ "error": { "code", "message", "details" } }`. Codes: `VALIDATION_ERROR`, `INVALID_JSON`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `EMAIL_IN_USE`, `ISBN_IN_USE`, `ALREADY_BORROWED`, `UNAVAILABLE`, `ALREADY_RETURNED`, `COPIES_IN_USE`, `CONFLICT`, `INTERNAL_ERROR`.
 
@@ -211,7 +211,7 @@ MIT. Copyright (c) 2026 André Paulo Dantas de Araújo.
 
 ### O que é
 
-O Acervo controla o catálogo de uma biblioteca pequena e os empréstimos dos leitores. O cadastro público cria um leitor. O papel de bibliotecário vem do seed e pode incluir, alterar e remover títulos. Um empréstimo dura 14 dias, baixa um exemplar e devolve a cópia quando o livro volta. Não há dois empréstimos ativos do mesmo título para a mesma pessoa, e um título com empréstimo ativo não é apagado.
+O Acervo controla o catálogo de uma biblioteca pequena e os empréstimos dos leitores. O cadastro público cria um leitor. O papel de bibliotecário vem do seed e pode incluir, alterar e remover títulos. Um empréstimo dura 14 dias, baixa um exemplar e devolve a cópia quando o livro volta. Não há dois empréstimos ativos do mesmo título para a mesma pessoa. Um título com empréstimo ativo não é apagado (409). Se só restam devoluções, apagar o título também apaga esse histórico: não há exclusão lógica. A busca por ISBN ignora hífens e espaços. Só o dono devolve o próprio empréstimo; o bibliotecário devolve o de outra pessoa enviando `{ "asLibrarian": true }`.
 
 A interface em Next.js lista o catálogo, busca, entra com JWT e devolve o livro. A especificação OpenAPI fica em `/docs`.
 
@@ -329,10 +329,10 @@ O exemplo versionado é `.env.example`. A API lê `api/.env`. Nada disso é segr
 | GET | `/api/books/:id` | pública | Detalhe |
 | POST | `/api/books` | bibliotecário | Cadastra um título |
 | PATCH | `/api/books/:id` | bibliotecário | Atualiza um título |
-| DELETE | `/api/books/:id` | bibliotecário | Remove se não houver empréstimo ativo |
+| DELETE | `/api/books/:id` | bibliotecário | 409 com empréstimo ativo. Sem empréstimo ativo, apaga o título e o histórico de devoluções |
 | GET | `/api/loans` | JWT | Os do leitor, ou todos se for bibliotecário |
 | POST | `/api/loans` | JWT | Empresta `{ "bookId" }` por 14 dias |
-| POST | `/api/loans/:id/return` | JWT | Devolve. O leitor só devolve o próprio |
+| POST | `/api/loans/:id/return` | JWT | Devolve o próprio empréstimo. Bibliotecário usa `{ "asLibrarian": true }` para o de outra pessoa |
 
 Erros seguem `{ "error": { "code", "message", "details" } }`. Códigos usados: `VALIDATION_ERROR`, `INVALID_JSON`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `EMAIL_IN_USE`, `ISBN_IN_USE`, `ALREADY_BORROWED`, `UNAVAILABLE`, `ALREADY_RETURNED`, `COPIES_IN_USE`, `CONFLICT`, `INTERNAL_ERROR`.
 

@@ -177,7 +177,7 @@ export const openApiDocument = {
         tags: ['Books'],
         summary: 'Lista o catálogo com busca e paginação',
         parameters: [
-          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Título, autor, ISBN ou categoria' },
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Título, autor, categoria ou ISBN. Hífens e espaços do ISBN são ignorados.' },
           { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
           { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 12, maximum: 50 } },
         ],
@@ -227,11 +227,11 @@ export const openApiDocument = {
       },
       delete: {
         tags: ['Books'],
-        summary: 'Remove um livro sem empréstimo ativo',
+        summary: 'Remove um livro. Empréstimo ativo bloqueia com 409. Só com devoluções, apaga o título e esse histórico.',
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
-          '204': { description: 'Removido' },
+          '204': { description: 'Removido, inclusive o histórico de devoluções desse título' },
           '403': { description: 'Apenas bibliotecário' },
           '404': { description: 'Não encontrado' },
           '409': { description: 'Há empréstimos ativos' },
@@ -281,12 +281,23 @@ export const openApiDocument = {
     '/api/loans/{id}/return': {
       post: {
         tags: ['Loans'],
-        summary: 'Devolve um empréstimo ativo',
+        summary: 'Devolve um empréstimo ativo. O dono devolve o próprio. Bibliotecário devolve o de outro leitor só com asLibrarian true.',
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { asLibrarian: { type: 'boolean', default: false } },
+              },
+            },
+          },
+        },
         responses: {
           '200': { description: 'Devolvido' },
-          '403': { description: 'Empréstimo de outro leitor' },
+          '403': { description: 'Empréstimo de outro leitor, ou bibliotecário sem asLibrarian' },
           '404': { description: 'Não encontrado' },
           '409': { description: 'Já devolvido' },
         },
