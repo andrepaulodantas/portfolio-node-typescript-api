@@ -1,0 +1,49 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("member")
+  createdAt    DateTime @default(now())
+  loans        Loan[]
+}
+
+model Book {
+  id               String   @id @default(cuid())
+  title            String
+  author           String
+  isbn             String   @unique
+  publishedYear    Int
+  category         String
+  totalCopies      Int
+  availableCopies  Int
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  loans            Loan[]
+}
+
+model Loan {
+  id         String    @id @default(cuid())
+  userId     String
+  bookId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  book       Book      @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  borrowedAt DateTime  @default(now())
+  dueAt      DateTime
+  returnedAt DateTime?
+  status     String    @default("active")
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, status])
+  @@index([bookId, status])
+}
